@@ -35,7 +35,9 @@
 
 // 報表下載列。緊接在技術讀出條下面,不放在報告最底部 ——
 // 使用者反覆掃描比對時要的是隨手就按得到,不是捲到最後才找得到。
-.report-actions {
+// display 的 :not([hidden]) 寫法理由同 compare-panel:避免跟原生 [hidden] { display: none }
+// 特異度打平,造成 JS 設定 hidden 也擋不住它顯示(本機檔案掃描不支援下載報表,靠這裡隱藏整列)。
+.report-actions:not([hidden]) {
     display: flex;
     align-items: center;
     gap: $spacing-4;

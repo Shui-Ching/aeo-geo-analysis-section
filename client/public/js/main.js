@@ -24,6 +24,7 @@ const errorEl = document.getElementById('scan-error');
 const statusSection = document.getElementById('scan-status');
 const statusText = document.getElementById('scan-status-text');
 const reportSection = document.getElementById('report');
+const reportActions = document.getElementById('report-actions');
 const downloadButton = document.getElementById('download-report');
 const backToTopButton = document.getElementById('back-to-top');
 // 螢幕閱讀器專用的即時區域,永遠存在也永遠不 hidden,理由見 index.html 該處註解。
@@ -208,7 +209,7 @@ function announce(message) {
 function renderReport(data, previous) {
     const diff = previous ? diffReports(data, previous) : null;
     currentReport = { data, previous, diff };
-    downloadButton.hidden = false;
+    reportActions.hidden = false;
 
     renderMeta(data);
     renderStatusBanner(data);
@@ -226,8 +227,10 @@ function renderReport(data, previous) {
 function renderFileReport(data, fileName) {
     // 本機檔案掃描不支援下載報表:下載邏輯(buildReportHtml)假設有 finalUrl、
     // httpStatus、crawlerAccess 等網址掃描才有的欄位,硬套會直接壞掉,不在本次範圍內。
+    // 隱藏整個 report-actions(按鈕 + 說明文字),不是只藏按鈕——只藏按鈕會留下一句
+    // 說明「下載報表」功能的文字卻沒有對應的按鈕,語意不完整。
     currentReport = null;
-    downloadButton.hidden = true;
+    reportActions.hidden = true;
 
     renderFileMeta(fileName);
     document.getElementById('status-banner').hidden = true;

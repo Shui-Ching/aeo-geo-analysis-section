@@ -667,14 +667,14 @@ h3 {
   word-break: break-all;
 }
 
-.report-actions {
+.report-actions:not([hidden]) {
   display: flex;
   align-items: center;
   gap: 16px;
   margin-bottom: 24px;
 }
 @media (max-width: 575.98px) {
-  .report-actions {
+  .report-actions:not([hidden]) {
     flex-direction: column;
     align-items: stretch;
   }
