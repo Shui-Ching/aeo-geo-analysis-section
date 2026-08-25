@@ -3,6 +3,7 @@
 const path = require('node:path');
 const express = require('express');
 const analyzeRouter = require('./routes/analyze');
+const analyzeFileRouter = require('./routes/analyze-file');
 const { createRateLimiter } = require('./lib/rate-limit');
 
 const app = express();
@@ -25,6 +26,10 @@ if (TRUST_PROXY_HOPS > 0) {
   app.set('trust proxy', TRUST_PROXY_HOPS);
 }
 
+// 本機 HTML 檔案掃描的請求體遠大於一般 JSON API,單獨給這條路徑較大的上限(對齊
+// lib/fetch-page.js 抓網頁時的 MAX_HTML_BYTES,5MB)。body-parser 對同一個 request
+// 只會實際解析一次,所以下面全域的 10kb 限制不會再對這條路徑套用第二次。
+app.use('/api/analyze-file', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '10kb' }));
 
 // Content-Security-Policy —— 這是防禦深度,不是在補一個已知的洞。
@@ -79,7 +84,9 @@ app.use(express.static(path.join(__dirname, '..', 'client', 'public')));
 
 // 只保護 /api,不保護靜態檔案 —— 開一次頁面就會抓走 HTML、CSS、JS 好幾個檔案,
 // 把它們算進同一份額度會讓正常使用者一進站就被擋。
-app.use('/api', createRateLimiter(), analyzeRouter);
+// 兩支路由共用同一個 rate limiter 實例(同一份額度),而不是各自呼叫 createRateLimiter():
+// 分開建立會讓 /api/analyze 與 /api/analyze-file 各有 10 次/分鐘,等於把總額度變相翻倍。
+app.use('/api', createRateLimiter(), analyzeRouter, analyzeFileRouter);
 
 // 統一錯誤處理:分析過程中任何未預期的例外都回傳 500 而不是讓 process 掛掉。
 //

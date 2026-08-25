@@ -371,6 +371,62 @@ h3 {
   font-family: "JetBrains Mono", "Noto Sans TC", monospace;
 }
 
+.scan-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+  color: #868fa3;
+  font-size: 0.875rem;
+}
+.scan-divider::before, .scan-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #dde3ec;
+}
+
+.scan-file-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scan-file-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: #565f74;
+}
+
+.scan-file-label-hint {
+  color: #868fa3;
+}
+
+.scan-file-field {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 575.98px) {
+  .scan-file-field {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.scan-file-input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding-inline: 16px;
+  background: #ffffff;
+  border: 1px solid #dde3ec;
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
 .scan-status {
   max-width: 640px;
   margin-inline: auto;
@@ -876,6 +932,16 @@ h3 {
   font-size: 0.875rem;
   color: #868fa3;
   margin-bottom: 16px;
+}
+
+.crawler-section-unavailable {
+  padding: 16px;
+  margin-bottom: 16px;
+  background: #eef0f3;
+  color: #6b7280;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
 
 .crawler-table {

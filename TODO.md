@@ -14,6 +14,127 @@ AEO/GEO 檢測工具的待辦清單。建立於 2026-08-06。
 
 ---
 
+## 待辦（2026-08-25 新增，同日完成：本機 HTML 檔案掃描）
+
+**背景**：部分網址掃描會被對方網站的 WAF／CDN 以 403 擋下（原因與範圍已在對話中釐清，
+未寫進本檔——沒有程式碼層級的診斷結論，屬於一次性討論，不是可驗證的待辦）。
+決定新增一條平行路徑：使用者可以上傳本機 HTML 檔案，跳過對外連線，直接分析內容。
+
+**範圍已與使用者確認的決策**：
+
+- 只做**單檔上傳**，不做多檔或整個資料夾（使用者已明確選擇，對應現有網址掃描「一次一個
+  網址」的邏輯）。
+- **零新增依賴**：不裝 multer，前端用瀏覽器內建 `FileReader` 把使用者選的 `.html` 檔讀成
+  文字，以 JSON `{ html }` 送到後端，和現有 `{ url }` 的送法同構。
+- **不改動** `server/lib/fetch-page.js`（SSRF 防護）、`server/lib/analyzers/crawler-access.js`、
+  `server/lib/scoring.js`——已確認 `crawlerAccess`（AI 爬蟲可用性）本來就不計入總分
+  （見 `scoring.js:32` 的註解，是獨立顯示的 gate 警示），本機掃描直接整項省略即可。
+- **不改動** 現有 `POST /api/analyze`（網址掃描）一行，新路由是平行新增，這是使用者的
+  明確要求。
+- **隱私限制（使用者主動提出，需視為硬性條件）**：上傳的 HTML 內容全程只在記憶體處理，
+  不落地寫檔、不寫入資料庫、不快取、不送第三方（含 GA）。錯誤 log 只能印檔名與錯誤訊息，
+  絕對不能把 HTML 內文字串印進 log。回應只回傳分析結果，不回傳原始 HTML。
+- Render／GitHub 不需要調整設定：沒有 CI workflow、`render.yaml` 的 `buildCommand`／
+  `startCommand` 都不受影響（零新依賴）。
+
+**待實作的四個檔案**（尚未動手，這是完整計畫，不是進度回報）：
+
+1. **`server/routes/analyze.js`**（或另開 `analyze-file.js` 再掛載）：新增
+   `POST /api/analyze-file` 路由，接收 `{ html }`，用 cheerio 解析後只跑
+   `analyzeStructuredData`、`analyzeSemanticHtml`、`analyzeContentTrust` 三項分析，
+   省略 `analyzeCrawlerAccess`。
+   - `analyzeContentTrust` 需要 `finalUrl`（見 `content-trust.js:3`），本機掃描沒有真實網域。
+     **已拍板：標記為 `na`**，理由是傳 `null` 會讓 `content-trust.js:56` 的 `currentHost`
+     恆為 `null`，導致任何絕對網址都被判定為外部連結——包含實際上屬於同網域的連結，
+     這是誤導而不是不準確；`na` 則是這個分析器已有的慣例（`author-info`、`publish-date`
+     遇到不適用時就是這樣處理）。
+   - Body size 上限比照 `MAX_HTML_BYTES`（5MB，與網址抓取一致）。
+2. **`server/index.js`**：只在新路由掛載處加一個限制較大 body size 的 `express.json`
+   middleware，現有全域 `express.json({ limit: '10kb' })`（第 28 行）不動。
+3. **`client/public/index.html`**：現有網址輸入區塊旁邊加一塊「上傳本機 HTML 檔案」的
+   UI（檔案選取 input + 說明文字）。
+4. **`client/public/js/main.js`**：新增讀檔（`FileReader`）、送出（fetch 到
+   `/api/analyze-file`）、渲染結果的邏輯，渲染共用既有的分數呈現元件；`crawlerAccess`
+   區塊在本機掃描時要顯示「本機檔案無法驗證」，不能留空白或誤判成通過。
+
+**收尾別忘記**（沿用本檔其他項目的慣例）：
+
+- 改動 `main.js` 或新增 CSS 後記得更新 `client/public/index.html` 的 `?v=` 版本號
+  （目前是 `20260810`，見 `index.html:57`／`index.html:183`）。
+- `server/` 跑一次 `npm test`，確認仍是 `# pass 97 / # fail 0`（回歸把關，不是驗收標準）。
+- 獨立 commit，不要和其他改動混在一起。
+
+**2026-08-25 已完成的實作**（四個檔案，同一輪對話內做完，尚未 commit）：
+
+1. **`server/routes/analyze-file.js`**（新檔案，未動 `analyze.js` 一行）：
+   `POST /api/analyze-file` 接收 `{ html }`，驗證非空字串與 5MB 上限
+   （`Buffer.byteLength(html, 'utf8')`，超過回 400，不是等 body-parser 用位元組截斷判斷）；
+   用 cheerio 解析後跑 `analyzeStructuredData`、`analyzeSemanticHtml`、
+   `analyzeContentTrust`（`finalUrl: null`）三項，省略 `analyzeCrawlerAccess`；
+   `external-citations` 這項覆寫成 `na`，理由見上方「已拍板」段落。
+   回應只有 `{ source: 'file', overallScore, categories }`，不含 `finalUrl`／`httpStatus`／
+   `crawlerAccess` 等網址掃描才有的欄位，也不回傳原始 HTML。
+2. **`server/index.js`**：
+   - 新增 `app.use('/api/analyze-file', express.json({ limit: '5mb' }))`，放在原本
+     `app.use(express.json({ limit: '10kb' }))` **之前**——body-parser 對同一個 request
+     只解析一次，這條路徑命中較大上限之後，全域的 10kb 就不會再套用第二次；
+     原本那行 10kb 一個字都沒動。
+   - 掛載改成 `app.use('/api', createRateLimiter(), analyzeRouter, analyzeFileRouter)`：
+     **兩支路由共用同一個 rate limiter 實例**，而不是各自呼叫 `createRateLimiter()`——
+     分開建立會讓兩個 endpoint 各有 10 次/分鐘，等於把總額度變相翻倍，本機掃描雖然
+     不像網址掃描有 SSRF/放大攻擊的風險,但沒理由沒問過使用者就放寬額度。
+3. **`client/public/index.html`**：`scan-form` 與 `scan-error` 之間插入一個
+   `.scan-divider`（「或」）與 `#file-form`（檔案 input + 「分析檔案」按鈕，
+   `accept=".html,.htm,text/html"`），共用同一組 `#scan-error` / `#sr-status` / `#sr-alert`。
+   `crawler-section` 內新增 `#crawler-unavailable-note`（預設 `hidden`），
+   `.crawler-table` 補上 `id="crawler-table"` 供 JS 切換顯示。
+   `main.css`／`main.js` 的 `?v=` 一併更新為 `20260825`。
+4. **`client/public/js/main.js`**：
+   - 把原本 `form` submit handler 裡的「送出、逾時、喚醒提示、錯誤訊息」邏輯抽成共用的
+     `runScan({ pendingMessage, endpoint, body, onSuccess })`，網址掃描與檔案掃描各自呼叫，
+     行為（逾時 90 秒、5 秒喚醒提示、`readErrorMessage` 的 502/503/504 文案）完全共用，
+     不是各寫一份、以後改一次要改兩處。
+   - 新增 `readFileAsText()`（Promise 包 `FileReader`）與 `#file-form` 的 submit handler，
+     client 端先擋 5MB（避免把過大檔案整個讀進記憶體才發現超過上限，數值對齊
+     `analyze-file.js` 的 `MAX_HTML_BYTES`）。
+   - 新增 `renderFileReport(data, fileName)`：`renderMeta` 改用 `renderFileMeta`
+     （只顯示檔名與「本機檔案上傳（未對外連線）」），`status-banner`／`gate-banner`／
+     `compare-panel` 全部強制隱藏（本機掃描沒有 HTTP 狀態、沒有 robots.txt 封鎖判斷、
+     沒有可比較的上一次快照——檔名不是穩定的識別鍵），分數圓環／長條／分類卡片
+     照樣共用 `renderScoreGauge`／`renderScoreBreakdown`／`renderCategoryList`。
+   - 新增 `renderCrawlerSection(crawlerAccess)` 包住原本的 `renderCrawlerTable`：
+     `crawlerAccess` 為 `null`（本機掃描）時顯示 `#crawler-unavailable-note` 並隱藏表格，
+     不留空白也不誤判成通過；`renderReport` 與 `renderFileReport` 都改呼叫這個包裝函式。
+   - **下載報表刻意留給網址掃描專用，本機掃描時 `downloadButton.hidden = true`
+     且 `currentReport = null`**：`buildReportHtml` 假設有 `finalUrl`／`httpStatus`／
+     `crawlerAccess` 等欄位，硬套會直接壞掉；這不在 TODO 原本規劃的四個檔案範圍內，
+     視為刻意排除而非遺漏。之後若要支援本機掃描的下載報表，需要另立一項。
+
+**我驗證過的**：
+- `server/` 跑 `npm test` → `# pass 97 / # fail 0`，與改動前相同,零回歸。
+- `client/` 跑 `npm run build:css`,SCSS 編譯無錯誤。
+- 本機起 server 對 `/api/analyze-file` 送一份含 JSON-LD、內部連結、外部連結、有
+  alt 的圖片的真實 HTML,`external-citations` 回傳 `status: "na"` 且
+  `evidence: "本機檔案沒有網域資訊,無法判斷連結是否為外部來源"`,其餘檢查項
+  （`jsonld-presence`、`h1-uniqueness`、`canonical-url`……）判定結果與網址掃描共用的
+  analyzer 邏輯一致。
+- 空字串／缺 `html` 欄位回 400 與正確錯誤訊息;送 6MB 的 body 被 `express.json({limit:'5mb'})`
+  攔在 body-parser 層,回 413;壞掉的 JSON body 走到全域錯誤處理層,回
+  `{"error":"請求格式錯誤"}`,與 `/api/analyze` 共用同一段邏輯。
+- **rate limiter 確實共用同一份額度**：混合對 `/api/analyze` 與 `/api/analyze-file`
+  連續發送請求,累積到第 10 次之後兩個 endpoint 都回 429,不是各自獨立的 10 次。
+- 用一支一次性腳本核對 `main.js` 裡所有 `getElementById` 參照的 id,全部能在
+  `index.html` 裡找到對應元素,沒有拼字或遺漏。
+
+**我沒有驗證的**：**沒有開過瀏覽器操作過這個功能**——上傳檔案的互動流程(選檔、按下
+「分析檔案」、畫面渲染、「本機檔案無法驗證」提示是否正確顯示、與網址掃描來回切換時
+`download-report`／`compare-panel` 是否正確重新出現)全部只靠讀程式碼與後端 API
+測試,沒有走過真實瀏覽器。**下一個 session 或你自己測試時,這是第一件要做的事**。
+
+**尚未 commit**：四個檔案的改動都還在工作目錄,沒有建立新的 commit。
+
+---
+
 ## 未結案的驗收（2026-08-10 整理，本節是索引，不是新的待辦）
 
 **這份清單裡已經沒有「程式碼未完成」的項目，剩下的三項全部是驗收**，缺的是硬體、

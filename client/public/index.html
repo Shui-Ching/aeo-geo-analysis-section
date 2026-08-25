@@ -54,7 +54,7 @@
     </script>
 
     <link rel="icon" href="images/favicon.ico?v=20260807" type="image/x-icon" />
-    <link rel="stylesheet" href="css/main.css?v=20260811" />
+    <link rel="stylesheet" href="css/main.css?v=20260825" />
 
     <!-- Google Analytics(gtag.js)。初始化邏輯搬到 js/ga-init.js——
          官方貼的 inline <script> 版本會被本站 CSP 的 script-src 擋掉,見該檔開頭註解。 -->
@@ -90,6 +90,25 @@
                         <span class="btn-label">開始掃描</span>
                     </button>
                 </form>
+
+                <div class="scan-divider"><span>或</span></div>
+
+                <form class="scan-file-form" id="file-form" novalidate>
+                    <label for="file-input" class="scan-file-label">
+                        上傳本機 HTML 檔案
+                        <span class="scan-file-label-hint">跳過對外連線,直接分析檔案內容(僅支援單一 .html 檔,最大 5MB)</span>
+                    </label>
+                    <div class="scan-file-field">
+                        <input
+                            type="file"
+                            id="file-input"
+                            class="scan-file-input"
+                            accept=".html,.htm,text/html"
+                        />
+                        <button type="submit" class="btn btn-secondary" id="file-scan-button">分析檔案</button>
+                    </div>
+                </form>
+
                 <p class="scan-form-error mono" id="scan-error" hidden></p>
 
                 <!-- 螢幕閱讀器專用的即時區域(live region)。
@@ -161,7 +180,10 @@
                 <div class="crawler-section">
                     <h2 class="crawler-section-title">AI 爬蟲存取權限明細</h2>
                     <p class="crawler-section-desc">依 robots.txt 規則逐一比對各家 AI 答案引擎的爬蟲/取用 User-Agent。</p>
-                    <table class="crawler-table">
+                    <p class="crawler-section-unavailable" id="crawler-unavailable-note" hidden>
+                        本機檔案無法驗證 AI 爬蟲存取權限——robots.txt 只能對真實網域查詢,上傳的檔案沒有網域可查,不代表通過或被封鎖。
+                    </p>
+                    <table class="crawler-table" id="crawler-table">
                         <thead>
                             <tr>
                                 <th>爬蟲</th>
@@ -190,6 +212,6 @@
         </svg>
     </button>
 
-    <script src="js/main.js?v=20260810"></script>
+    <script src="js/main.js?v=20260825"></script>
 </body>
 </html>

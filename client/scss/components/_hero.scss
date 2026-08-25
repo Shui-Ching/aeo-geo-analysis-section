@@ -103,6 +103,64 @@
     font-family: $font-mono;
 }
 
+// 網址掃描與本機檔案掃描之間的分隔線,兩側延伸的線靠 ::before/::after 撐開。
+.scan-divider {
+    display: flex;
+    align-items: center;
+    gap: $spacing-3;
+    margin: $spacing-6 0;
+    color: $color-text-tertiary;
+    font-size: $font-size-xs;
+
+    &::before,
+    &::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: $color-border;
+    }
+}
+
+.scan-file-form {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-3;
+}
+
+.scan-file-label {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-1;
+    font-size: $font-size-xs;
+    color: $color-text-secondary;
+}
+
+.scan-file-label-hint {
+    color: $color-text-tertiary;
+}
+
+.scan-file-field {
+    display: flex;
+    gap: $spacing-3;
+    align-items: center;
+
+    @media (max-width: $bp-sm-down) {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+.scan-file-input {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    padding-inline: $spacing-4;
+    background: $color-surface;
+    border: 1px solid $color-border;
+    border-radius: $radius-input;
+    font-size: $font-size-xs;
+}
+
 .scan-status {
     max-width: 640px;
     margin-inline: auto;

@@ -321,6 +321,17 @@
     margin-bottom: $spacing-4;
 }
 
+// 本機檔案掃描沒有 robots.txt 可查,取代原本的表格,理由見 index.html 該處註解。
+.crawler-section-unavailable {
+    padding: $spacing-4;
+    margin-bottom: $spacing-4;
+    background: $color-na-bg;
+    color: $color-na;
+    border-radius: $radius-button;
+    font-size: $font-size-xs;
+    line-height: 1.6;
+}
+
 .crawler-table {
     width: 100%;
     font-size: $font-size-xs;

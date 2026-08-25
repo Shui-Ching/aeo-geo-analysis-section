@@ -17,6 +17,9 @@ const WAKE_HINT_DELAY_MS = 5000;
 const form = document.getElementById('scan-form');
 const urlInput = document.getElementById('url-input');
 const scanButton = document.getElementById('scan-button');
+const fileForm = document.getElementById('file-form');
+const fileInput = document.getElementById('file-input');
+const fileScanButton = document.getElementById('file-scan-button');
 const errorEl = document.getElementById('scan-error');
 const statusSection = document.getElementById('scan-status');
 const statusText = document.getElementById('scan-status-text');
@@ -29,27 +32,26 @@ const srAlert = document.getElementById('sr-alert');
 
 // 下載報表時要用到的是「畫面上這一份」報告,而不是重新打一次 API,
 // 所以把本次結果與比較基準留在這裡,交給下載按鈕的事件處理器讀取。
+// 本機檔案掃描不支援下載報表(見 renderFileReport),這裡會被設回 null。
 let currentReport = null;
 
-form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const url = urlInput.value.trim();
-    if (!url) {
-        showError('請輸入要檢測的網址');
-        return;
-    }
-
+// 網址掃描與本機檔案掃描共用同一段「送出、等待、逾時、喚醒提示、錯誤訊息」邏輯——
+// 兩者都是打同一台可能還在休眠中的伺服器,差別只在 endpoint、請求內容與拿到資料後怎麼渲染。
+// pendingMessage:等待中顯示與播報的文字。
+// onSuccess(data):渲染這次結果,回傳掃描完成要播報的文字。
+async function runScan({ pendingMessage, endpoint, body, onSuccess }) {
     hideError();
     reportSection.hidden = true;
-    statusText.textContent = `正在抓取並分析 ${url}`;
+    statusText.textContent = pendingMessage;
     statusSection.hidden = false;
     scanButton.disabled = true;
-    announce(`正在抓取並分析 ${url}`);
+    fileScanButton.disabled = true;
+    announce(pendingMessage);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     // 伺服器在 free plan 上閒置 15 分鐘會休眠,第一次掃描要先等它醒過來。
-    // 這段等待期間畫面上只有「正在抓取並分析」在轉,使用者無從判斷是慢還是壞了。
+    // 這段等待期間畫面上只有 pendingMessage 在轉,使用者無從判斷是慢還是壞了。
     const wakeHintId = setTimeout(() => {
         const hint = '伺服器可能正在從休眠中喚醒,第一次掃描約需 30–60 秒,請稍候';
         statusText.textContent = hint;
@@ -57,10 +59,10 @@ form.addEventListener('submit', async (event) => {
     }, WAKE_HINT_DELAY_MS);
 
     try {
-        const response = await fetch('/api/analyze', {
+        const response = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url }),
+            body: JSON.stringify(body),
             signal: controller.signal,
         });
 
@@ -74,16 +76,11 @@ form.addEventListener('submit', async (event) => {
         }
 
         const data = await response.json();
-
-        // 先讀出上一次的快照,再存入這一次 —— 順序反過來的話,
-        // 比較基準會變成「本次自己」,差異永遠是零。
-        const previous = loadSnapshot(data.finalUrl);
-        renderReport(data, previous);
-        saveSnapshot(buildSnapshot(data));
+        const doneMessage = onSuccess(data);
         reportSection.hidden = false;
         // 掃描完成是最重要的一則播報:視覺上報告直接出現,但螢幕閱讀器的焦點
         // 還停在輸入框,不主動播報的話使用者不會知道結果已經出來了。
-        announce(`掃描完成,總分 ${data.overallScore} 分,報告已顯示在下方`);
+        announce(doneMessage);
     } catch (err) {
         if (err.name === 'AbortError') {
             showError(`等待超過 ${REQUEST_TIMEOUT_MS / 1000} 秒仍無回應,伺服器可能正忙或已停止服務,請稍後再試一次`);
@@ -97,7 +94,75 @@ form.addEventListener('submit', async (event) => {
         clearTimeout(wakeHintId);
         statusSection.hidden = true;
         scanButton.disabled = false;
+        fileScanButton.disabled = false;
     }
+}
+
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const url = urlInput.value.trim();
+    if (!url) {
+        showError('請輸入要檢測的網址');
+        return;
+    }
+
+    await runScan({
+        pendingMessage: `正在抓取並分析 ${url}`,
+        endpoint: '/api/analyze',
+        body: { url },
+        onSuccess: (data) => {
+            // 先讀出上一次的快照,再存入這一次 —— 順序反過來的話,
+            // 比較基準會變成「本次自己」,差異永遠是零。
+            const previous = loadSnapshot(data.finalUrl);
+            renderReport(data, previous);
+            saveSnapshot(buildSnapshot(data));
+            return `掃描完成,總分 ${data.overallScore} 分,報告已顯示在下方`;
+        },
+    });
+});
+
+// 5MB 對齊後端 server/routes/analyze-file.js 的 MAX_HTML_BYTES,在這裡先擋一次
+// 是為了不必把一個過大的檔案整個讀進記憶體才發現超過上限。
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error || new Error('讀取檔案失敗'));
+        reader.readAsText(file);
+    });
+}
+
+fileForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const file = fileInput.files[0];
+    if (!file) {
+        showError('請選擇要分析的 HTML 檔案');
+        return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+        showError('檔案過大,上限為 5MB');
+        return;
+    }
+
+    let html;
+    try {
+        html = await readFileAsText(file);
+    } catch {
+        showError('讀取檔案失敗,請確認檔案未損毀後再試一次');
+        return;
+    }
+
+    await runScan({
+        pendingMessage: `正在分析 ${file.name}`,
+        endpoint: '/api/analyze-file',
+        body: { html },
+        onSuccess: (data) => {
+            renderFileReport(data, file.name);
+            return `分析完成,總分 ${data.overallScore} 分,報告已顯示在下方`;
+        },
+    });
 });
 
 /**
@@ -143,6 +208,7 @@ function announce(message) {
 function renderReport(data, previous) {
     const diff = previous ? diffReports(data, previous) : null;
     currentReport = { data, previous, diff };
+    downloadButton.hidden = false;
 
     renderMeta(data);
     renderStatusBanner(data);
@@ -151,7 +217,33 @@ function renderReport(data, previous) {
     renderScoreBreakdown(data.categories);
     renderComparePanel(data, previous, diff);
     renderCategoryList(data.categories);
-    renderCrawlerTable(data.crawlerAccess);
+    renderCrawlerSection(data.crawlerAccess);
+}
+
+// 本機檔案掃描沒有 crawlerAccess(沒有真實網域可查 robots.txt)、沒有 HTTP 狀態、
+// 也沒有可比較的上一次快照(檔名不是穩定的識別鍵),所以是獨立一條渲染路徑,
+// 而不是硬塞一份假資料去餵 renderReport。
+function renderFileReport(data, fileName) {
+    // 本機檔案掃描不支援下載報表:下載邏輯(buildReportHtml)假設有 finalUrl、
+    // httpStatus、crawlerAccess 等網址掃描才有的欄位,硬套會直接壞掉,不在本次範圍內。
+    currentReport = null;
+    downloadButton.hidden = true;
+
+    renderFileMeta(fileName);
+    document.getElementById('status-banner').hidden = true;
+    document.getElementById('gate-banner').hidden = true;
+    document.getElementById('compare-panel').hidden = true;
+    renderScoreGauge(data.overallScore);
+    renderScoreBreakdown(data.categories);
+    renderCategoryList(data.categories);
+    renderCrawlerSection(null);
+}
+
+function renderFileMeta(fileName) {
+    const container = document.getElementById('report-meta');
+    container.replaceChildren();
+    container.append(metaItem('檔案名稱', fileName));
+    container.append(metaItem('掃描方式', '本機檔案上傳(未對外連線)'));
 }
 
 function metaItem(label, value) {
@@ -413,6 +505,26 @@ function checkRowEl(check) {
 
     row.append(head, evidence, why);
     return row;
+}
+
+// crawlerAccess 為 null 代表本機檔案掃描:沒有網域可查 robots.txt,不能留空白
+// 也不能誤判成通過,改顯示明確的「無法驗證」說明,同時把表格藏起來。
+function renderCrawlerSection(crawlerAccess) {
+    const note = document.getElementById('crawler-unavailable-note');
+    const table = document.getElementById('crawler-table');
+    const llmsNote = document.getElementById('llms-note');
+
+    if (!crawlerAccess) {
+        note.hidden = false;
+        table.hidden = true;
+        llmsNote.hidden = true;
+        return;
+    }
+
+    note.hidden = true;
+    table.hidden = false;
+    llmsNote.hidden = false;
+    renderCrawlerTable(crawlerAccess);
 }
 
 function renderCrawlerTable(crawlerAccess) {
