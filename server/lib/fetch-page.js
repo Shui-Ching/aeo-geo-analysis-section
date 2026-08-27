@@ -2,7 +2,7 @@
 
 // 用 undici 套件的 fetch 而不是全域 fetch:全域 fetch 沒有辦法指定 dispatcher 以外的
 // 連線行為,而 dispatcher 必須來自同一份 undici(跨版本的 Agent 不保證能被接受)。
-const { fetch, Agent } = require('undici');
+const { fetch, Agent, errors: undiciErrors } = require('undici');
 
 const { assertSafeUrl, safeLookup } = require('./ssrf-guard');
 const { decodeHtmlBuffer } = require('./charset');
@@ -60,6 +60,11 @@ async function readBodyWithLimit(response, maxBytes) {
  * 連線本身失敗時拋一般 Error(訊息不對外顯示):連線被拒、逾時、TLS 失敗這幾種
  * 措辭的差異可以被用來探測內網有哪些主機在。走到重導向與 body 讀取這一步的
  * 錯誤才用 publicError,因為那時對方已經確定是公開主機。理由見 public-error.js。
+ *
+ * HTTP 標頭解析錯誤(HTTPParserError)是例外,雖然發生在 fetch() 呼叫本身拋錯的
+ * 同一個 catch 區塊,但仍歸類為可公開:undici 要解析到標頭字元不合法,代表 TCP
+ * 三向交握與 TLS 交握都已完成、對方也已經回了一段真正的 HTTP 回應,這已經足以
+ * 證明是一台連線正常的公開主機,不會再洩漏「這台內網主機存不存在」的資訊。
  */
 async function safeFetch(targetUrl, { accept, maxBytes }) {
   let currentUrl = targetUrl;
@@ -83,6 +88,9 @@ async function safeFetch(targetUrl, { accept, maxBytes }) {
           headers: { 'User-Agent': USER_AGENT, Accept: accept },
         });
       } catch (err) {
+        if (err.cause instanceof undiciErrors.HTTPParserError) {
+          throw publicError('該網站回應格式不符合標準,暫時無法分析');
+        }
         throw new Error(`抓取失敗: ${err.message}`);
       }
 
