@@ -282,8 +282,8 @@ function renderMeta(data) {
 function statusBannerCopy(status) {
     if (status === 401 || status === 403) {
         return {
-            title: `伺服器以 HTTP ${status} 拒絕了這次請求`,
-            desc: '通常是 Cloudflare 之類的 bot 防護把本工具的 User-Agent 擋下來了。抓到的是那張拒絕頁面，不是你要檢測的內容。',
+            title: `對方網站把這次檢測擋下來了（HTTP ${status}）`,
+            desc: '對方網站裝了防護機制，把本工具誤判成攻擊或爬蟲程式而拒絕放行，所以抓回來的其實是一張「禁止進入」的提示頁面，不是你原本想檢測的那個頁面。',
         };
     }
     if (status === 404) {
