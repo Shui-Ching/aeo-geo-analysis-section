@@ -2,8 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const cheerio = require('cheerio');
 
-const { flattenJsonLd } = require('../lib/analyzers/structured-data');
+const { analyzeStructuredData, flattenJsonLd } = require('../lib/analyzers/structured-data');
 
 test('flattenJsonLd：單一物件包成單元素陣列', () => {
   const node = { '@type': 'Article', headline: '標題' };
@@ -53,4 +54,23 @@ test('flattenJsonLd：巢狀屬性不會被攤平，只處理陣列與 @graph', 
   // 攤平它會讓 author 物件本身被誤當成一個結構化資料節點。
   const node = { '@type': 'Article', author: { '@type': 'Person', name: '某人' } };
   assert.deepEqual(flattenJsonLd(node), [node]);
+});
+
+const statusOf = (data, id) =>
+  analyzeStructuredData(cheerio.load(`<script type="application/ld+json">${JSON.stringify(data)}</script>`)).checks.find(
+    (c) => c.id === id,
+  ).status;
+
+test('寫在 publisher 或 isPartOf 裡的組織也算', () => {
+  const organization = { '@type': 'Organization', name: 'x' };
+  assert.equal(statusOf({ '@type': 'Article', publisher: organization }, 'jsonld-organization'), 'pass');
+  assert.equal(statusOf({ '@type': 'WebPage', isPartOf: { publisher: organization } }, 'jsonld-organization'), 'pass');
+  assert.equal(statusOf({ '@type': 'Event', organizer: organization }, 'jsonld-organization'), 'warn');
+});
+
+test('常見的組織子型別與內容型別', () => {
+  assert.equal(statusOf({ '@type': 'Corporation' }, 'jsonld-organization'), 'pass');
+  for (const type of ['TechArticle', 'ItemList']) {
+    assert.equal(statusOf({ '@type': type }, 'jsonld-content-type'), 'pass', type);
+  }
 });
