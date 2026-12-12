@@ -43,11 +43,19 @@ function analyzeContentTrust($, { finalUrl, structuredDataNodes }) {
   const checks = [];
 
   const canonical = $('link[rel="canonical"]').attr('href')?.trim() || '';
+  // 本機檔案沒有 finalUrl,兩邊網域都取不到,只能看有沒有寫
+  const pageHost = siteHost(finalUrl);
+  const canonicalHost = canonical && siteHost(resolveUrl(canonical, finalUrl));
+  const crossDomain = Boolean(pageHost && canonicalHost && pageHost !== canonicalHost);
+  let canonicalEvidence = canonical || '未找到 <link rel="canonical">';
+  if (crossDomain) {
+    canonicalEvidence = `${canonical}(與本頁 ${pageHost} 不同網域,引用權重會歸給該網址;轉載文章等刻意設定可忽略)`;
+  }
   checks.push({
     id: 'canonical-url',
     label: 'Canonical URL',
-    status: canonical ? 'pass' : 'warn',
-    evidence: canonical ? canonical : '未找到 <link rel="canonical">',
+    status: canonical && !crossDomain ? 'pass' : 'warn',
+    evidence: canonicalEvidence,
     why: '避免同一內容的多個網址版本被視為重複來源,分散被引用的權重。',
   });
 
@@ -137,6 +145,11 @@ function analyzeContentTrust($, { finalUrl, structuredDataNodes }) {
   });
 
   return { checks };
+}
+
+// 有沒有 www 視為同一個網站
+function siteHost(url) {
+  return safeHostname(url)?.replace(/^www\./, '') || null;
 }
 
 function safeHostname(url) {
