@@ -1,3 +1,10 @@
 node_modules/
 .env
 *.log
+
+# 公司團隊 skill 副本：本 repo 是公開的，只留在本機
+.agents/
+.claude/rules/
+.claude/skills/
+.github/skills/
+.github/instructions/

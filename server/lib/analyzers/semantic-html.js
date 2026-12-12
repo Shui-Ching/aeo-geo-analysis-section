@@ -4,12 +4,17 @@ const MIN_TEXT_LENGTH_FOR_NON_SPA = 200;
 
 const HIDDEN_TAGS = new Set(['script', 'style', 'noscript']);
 
+// 常見前端框架掛載點。內容由 JS 產生時,原始 HTML 裡的掛載點是空的或只有載入中字樣
+const MOUNT_SELECTOR = '#root, #app, #__next, #__nuxt, app-root';
+const MAX_MOUNT_TEXT_LENGTH = 50;
+
 // 走訪一次節點樹收集文字。不用 clone().find().remove():cheerio 的 .find() 在子節點
 // 很多的元素上是平方時間,數 MB 的頁面會同步卡住整個伺服器數十秒。
 // 用陣列當堆疊而不是遞迴,巢狀很深的頁面才不會 stack overflow。
-function getVisibleText($) {
+function getVisibleText(roots) {
   const parts = [];
-  const stack = $('body').toArray();
+  // 堆疊從尾端取出,先反轉才能維持文件順序
+  const stack = [...roots].reverse();
   while (stack.length > 0) {
     const node = stack.pop();
     if (node.type === 'text') {
@@ -33,17 +38,25 @@ function headingLevel(tagName) {
  */
 function analyzeSemanticHtml($) {
   const checks = [];
-  const bodyText = getVisibleText($);
+  const bodyText = getVisibleText($('body').toArray());
   const scriptCount = $('script').filter((_, el) => {
     const type = $(el).attr('type');
     return !type || type === 'text/javascript' || type === 'module';
   }).length;
 
-  const looksJsHeavy = bodyText.length < MIN_TEXT_LENGTH_FOR_NON_SPA && scriptCount >= 3;
+  // 打包後的單頁應用常常只有一支 script,所以不能只看數量,還要看掛載點是不是空的
+  const thinText = bodyText.length < MIN_TEXT_LENGTH_FOR_NON_SPA;
+  const hasEmptyMount = $(MOUNT_SELECTOR)
+    .toArray()
+    .some((el) => getVisibleText([el]).length < MAX_MOUNT_TEXT_LENGTH);
+  let jsStatus = 'pass';
+  if (thinText && scriptCount > 0) {
+    jsStatus = scriptCount >= 3 || hasEmptyMount ? 'fail' : 'warn';
+  }
   checks.push({
     id: 'js-rendering-dependency',
     label: '原始 HTML 內容完整度(非 JS 渲染依賴)',
-    status: looksJsHeavy ? 'fail' : 'pass',
+    status: jsStatus,
     evidence: `原始 HTML 可見文字約 ${bodyText.length} 字,偵測到 ${scriptCount} 個 script 標籤`,
     why: 'GPTBot、ClaudeBot 等主流 AI 爬蟲不執行 JavaScript,若內容仰賴前端渲染,爬蟲抓到的會是近乎空白的頁面。',
   });

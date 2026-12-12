@@ -21,3 +21,21 @@ test('大量節點的頁面不會拖住 event loop', () => {
   // 線性作法遠低於 1 秒；平方作法在同樣輸入下超過 10 秒。門檻放寬以容忍慢機器
   assert.ok(performance.now() - start < 3000);
 });
+
+const jsStatus = (body) =>
+  analyzeSemanticHtml(cheerio.load(`<body>${body}</body>`)).checks.find((c) => c.id === 'js-rendering-dependency').status;
+
+test('空的掛載容器加一支 script 判定為依賴 JS 渲染', () => {
+  for (const mount of ['<div id="root"></div>', '<div id="app">Loading...</div>', '<div id="__next"></div>', '<app-root></app-root>']) {
+    assert.equal(jsStatus(`${mount}<script type="module" src="a.js"></script>`), 'fail', mount);
+  }
+});
+
+test('文字很少且有 script 但看不出框架時只警告', () => {
+  assert.equal(jsStatus('<h1>即將推出</h1><script src="a.js"></script>'), 'warn');
+});
+
+test('沒有 script，或內容充足時通過', () => {
+  assert.equal(jsStatus('<h1>即將推出</h1>'), 'pass');
+  assert.equal(jsStatus(`<div id="root">${'內容'.repeat(150)}</div><script src="a.js"></script>`), 'pass');
+});
