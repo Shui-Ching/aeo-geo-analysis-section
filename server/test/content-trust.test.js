@@ -52,3 +52,26 @@ test('日期對得上時通過：任一個 time 相符、格式或時區不同�
     assert.equal(check('publish-date', nodes, html).status, 'pass', html);
   }
 });
+
+function canonicalOf(href, finalUrl = 'https://www.example.com/a') {
+  const $ = cheerio.load(`<link rel="canonical" href="${href}">`);
+  return analyzeContentTrust($, { finalUrl, structuredDataNodes: [] }).checks.find((c) => c.id === 'canonical-url');
+}
+
+test('canonical 指向別的網域時警告', () => {
+  for (const href of ['https://other.com/a', '//other.com/a', 'https://blog.example.com/a']) {
+    const result = canonicalOf(href);
+    assert.equal(result.status, 'warn', href);
+    assert.match(result.evidence, /不同網域/);
+  }
+});
+
+test('同網域的 canonical 通過：相對路徑、www 有無、協定不同', () => {
+  for (const href of ['/b', 'https://example.com/a', 'http://WWW.EXAMPLE.COM/a']) {
+    assert.equal(canonicalOf(href).status, 'pass', href);
+  }
+});
+
+test('本機檔案沒有網域可比，只看有沒有 canonical', () => {
+  assert.equal(canonicalOf('https://other.com/a', null).status, 'pass');
+});
