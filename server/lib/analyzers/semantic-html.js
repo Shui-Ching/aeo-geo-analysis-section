@@ -2,10 +2,24 @@
 
 const MIN_TEXT_LENGTH_FOR_NON_SPA = 200;
 
+const HIDDEN_TAGS = new Set(['script', 'style', 'noscript']);
+
+// 走訪一次節點樹收集文字。不用 clone().find().remove():cheerio 的 .find() 在子節點
+// 很多的元素上是平方時間,數 MB 的頁面會同步卡住整個伺服器數十秒。
+// 用陣列當堆疊而不是遞迴,巢狀很深的頁面才不會 stack overflow。
 function getVisibleText($) {
-  const clone = $('body').clone();
-  clone.find('script, style, noscript').remove();
-  return clone.text().replace(/\s+/g, ' ').trim();
+  const parts = [];
+  const stack = $('body').toArray();
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node.type === 'text') {
+      parts.push(node.data);
+    } else if (node.children && !HIDDEN_TAGS.has(node.name)) {
+      // 反向推入,取出時才是文件順序
+      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+    }
+  }
+  return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
 function headingLevel(tagName) {
