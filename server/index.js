@@ -33,8 +33,7 @@ if (TRUST_PROXY_HOPS > 0) {
 // 分開建立會讓兩支各有 10 次/分鐘,等於把總額度變相翻倍。
 app.use('/api', createRateLimiter());
 
-// 本機 HTML 檔案掃描的請求體遠大於一般 JSON API,單獨給這條路徑較大的上限。
-app.use('/api/analyze-file', express.json({ limit: '5mb' }));
+// 本機檔案掃描的請求體是原始位元組,不走這裡,上限設定在 routes/analyze-file.js。
 app.use(express.json({ limit: '10kb' }));
 
 // Content-Security-Policy —— 這是防禦深度,不是在補一個已知的洞。
@@ -110,7 +109,11 @@ app.use((err, req, res, next) => {
     console.warn(`[${req.method} ${req.originalUrl}] ${status}: ${err.message}`);
   }
 
-  res.status(status).json({ error: status >= 500 ? '伺服器內部錯誤' : '請求格式錯誤' });
+  let message = '請求格式錯誤';
+  if (status >= 500) message = '伺服器內部錯誤';
+  else if (status === 413) message = req.path === '/api/analyze-file' ? '檔案過大,上限為 5MB' : '請求內容過大';
+
+  res.status(status).json({ error: message });
 });
 
 // 直接執行時才開始監聽;被測試 require 時只匯出 app。

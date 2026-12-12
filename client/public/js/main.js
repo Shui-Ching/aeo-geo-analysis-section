@@ -40,7 +40,7 @@ let currentReport = null;
 // 兩者都是打同一台可能還在休眠中的伺服器,差別只在 endpoint、請求內容與拿到資料後怎麼渲染。
 // pendingMessage:等待中顯示與播報的文字。
 // onSuccess(data):渲染這次結果,回傳掃描完成要播報的文字。
-async function runScan({ pendingMessage, endpoint, body, onSuccess }) {
+async function runScan({ pendingMessage, endpoint, contentType, body, onSuccess }) {
     hideError();
     reportSection.hidden = true;
     statusText.textContent = pendingMessage;
@@ -62,8 +62,8 @@ async function runScan({ pendingMessage, endpoint, body, onSuccess }) {
     try {
         const response = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
+            headers: { 'Content-Type': contentType },
+            body,
             signal: controller.signal,
         });
 
@@ -110,7 +110,8 @@ form.addEventListener('submit', async (event) => {
     await runScan({
         pendingMessage: `正在抓取並分析 ${url}`,
         endpoint: '/api/analyze',
-        body: { url },
+        contentType: 'application/json',
+        body: JSON.stringify({ url }),
         onSuccess: (data) => {
             // 先讀出上一次的快照,再存入這一次 —— 順序反過來的話,
             // 比較基準會變成「本次自己」,差異永遠是零。
@@ -126,15 +127,6 @@ form.addEventListener('submit', async (event) => {
 // 是為了不必把一個過大的檔案整個讀進記憶體才發現超過上限。
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-function readFileAsText(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error || new Error('讀取檔案失敗'));
-        reader.readAsText(file);
-    });
-}
-
 fileForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const file = fileInput.files[0];
@@ -147,9 +139,11 @@ fileForm.addEventListener('submit', async (event) => {
         return;
     }
 
-    let html;
+    // 先確認檔案讀得到:檔案在選取後被移動或刪除時,直接交給 fetch 只會得到
+    // 「無法連線到分析伺服器」這種指錯方向的訊息。
+    let content;
     try {
-        html = await readFileAsText(file);
+        content = await file.arrayBuffer();
     } catch {
         showError('讀取檔案失敗,請確認檔案未損毀後再試一次');
         return;
@@ -158,7 +152,9 @@ fileForm.addEventListener('submit', async (event) => {
     await runScan({
         pendingMessage: `正在分析 ${file.name}`,
         endpoint: '/api/analyze-file',
-        body: { html },
+        // 送原始位元組,編碼交給後端判斷;在這裡轉成字串會把 Big5 檔案讀成亂碼
+        contentType: 'application/octet-stream',
+        body: content,
         onSuccess: (data) => {
             renderFileReport(data, file.name);
             return `分析完成,總分 ${data.overallScore} 分,報告已顯示在下方`;

@@ -75,3 +75,15 @@ test('decodeHtmlBuffer：Content-Type 沒有 charset 參數時不誤判', () => 
   const result = decodeHtmlBuffer(buffer, 'text/html');
   assert.equal(result.charset, 'utf-8');
 });
+
+test('decodeHtmlBuffer：BOM 優先於其他宣告，且不留在結果裡', () => {
+  const text = '<p>繁體</p>';
+  const cases = [
+    ['utf-8', Buffer.from('﻿' + text, 'utf-8')],
+    ['utf-16le', Buffer.from('﻿' + text, 'utf16le')],
+    ['utf-16be', Buffer.from('﻿' + text, 'utf16le').swap16()],
+  ];
+  for (const [charset, buffer] of cases) {
+    assert.deepEqual(decodeHtmlBuffer(buffer, 'text/html; charset=big5'), { html: text, charset });
+  }
+});
