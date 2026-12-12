@@ -128,6 +128,7 @@ async function fetchHtml(targetUrl) {
     charset,
     html,
     redirectChain,
+    xRobotsTag: response.headers.get('x-robots-tag'),
   };
 }
 

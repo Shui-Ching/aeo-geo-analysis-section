@@ -8,6 +8,7 @@ const { analyzeCrawlerAccess } = require('../lib/analyzers/crawler-access');
 const { analyzeStructuredData } = require('../lib/analyzers/structured-data');
 const { analyzeSemanticHtml } = require('../lib/analyzers/semantic-html');
 const { analyzeContentTrust } = require('../lib/analyzers/content-trust');
+const { analyzeIndexability } = require('../lib/analyzers/indexability');
 const { buildScoreSummary } = require('../lib/scoring');
 
 const router = express.Router();
@@ -95,6 +96,7 @@ router.post('/analyze', async (req, res, next) => {
       charset: page.charset,
       redirectChain: page.redirectChain,
       crawlerAccess,
+      indexability: analyzeIndexability($, page.xRobotsTag),
       overallScore: scoreSummary.overallScore,
       categories: scoreSummary.categories,
     });

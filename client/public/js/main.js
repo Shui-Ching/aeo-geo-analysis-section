@@ -209,6 +209,7 @@ function renderReport(data, previous) {
 
     renderMeta(data);
     renderStatusBanner(data);
+    renderNoindexBanner(data.indexability);
     renderGateBanner(data.crawlerAccess);
     renderScoreGauge(data.overallScore);
     renderScoreBreakdown(data.categories);
@@ -230,6 +231,7 @@ function renderFileReport(data, fileName) {
 
     renderFileMeta(fileName);
     document.getElementById('status-banner').hidden = true;
+    renderNoindexBanner(data.indexability);
     document.getElementById('gate-banner').hidden = true;
     document.getElementById('compare-panel').hidden = true;
     renderScoreGauge(data.overallScore);
@@ -321,6 +323,34 @@ function renderStatusBanner(data) {
     document.getElementById('status-banner-title').textContent = title;
     document.getElementById('status-banner-desc').textContent =
         `${desc}下方三大分類分數描述的是這張錯誤頁面本身的內容品質，不代表你原本想檢測的頁面。`;
+    banner.hidden = false;
+}
+
+// 畫面與下載報表共用同一份文字
+function noindexCopy({ sources }) {
+    const found = sources
+        .map(({ source, agent, value }) => {
+            if (source === 'meta') return `<meta name="${agent}" content="${value}">`;
+            return `X-Robots-Tag 回應標頭「${value}」`;
+        })
+        .filter((text, index, list) => list.indexOf(text) === index)
+        .join('、');
+    return {
+        title: '這個頁面要求不被收錄(noindex)',
+        desc: `偵測到 ${found}。搜尋引擎,以及依賴搜尋索引的 AI 答案引擎,可能不會收錄或引用這個頁面。下方分數不包含這項判定;如果是刻意設定(例如測試站或會員頁),可以忽略。`,
+    };
+}
+
+function renderNoindexBanner(indexability) {
+    const banner = document.getElementById('noindex-banner');
+    if (!indexability?.noindex) {
+        banner.hidden = true;
+        return;
+    }
+
+    const { title, desc } = noindexCopy(indexability);
+    document.getElementById('noindex-banner-title').textContent = title;
+    document.getElementById('noindex-banner-desc').textContent = desc;
     banner.hidden = false;
 }
 
@@ -756,13 +786,16 @@ function diffFlags(current, previous) {
         { label: 'robots.txt', field: 'robotsTxtExists' },
         { label: 'llms.txt', field: 'llmsTxtExists' },
     ];
-    return flags
-        .map(({ label, field }) => ({
-            label,
-            from: Boolean(previous?.crawlerAccess?.[field]),
-            to: Boolean(current?.crawlerAccess?.[field]),
-        }))
-        .filter((flag) => flag.from !== flag.to);
+    const changed = flags.map(({ label, field }) => ({
+        label,
+        from: Boolean(previous?.crawlerAccess?.[field]),
+        to: Boolean(current?.crawlerAccess?.[field]),
+    }));
+    // 舊版快照沒有 indexability,那時沒有檢查過,不能當成「原本沒有 noindex」
+    if (previous?.indexability && current?.indexability) {
+        changed.push({ label: 'noindex 指示', from: previous.indexability.noindex, to: current.indexability.noindex });
+    }
+    return changed.filter((flag) => flag.from !== flag.to);
 }
 
 function diffReports(current, previous) {
@@ -1015,7 +1048,7 @@ function renderComparePanel(data, previous, diff) {
         const rows = diff.flags.map((flag) =>
             plainChangeRowEl(`${flag.label}:${flag.from ? '原本存在' : '原本不存在'} → ${flag.to ? '本次存在' : '本次不存在'}`),
         );
-        changeList.append(compareGroupEl('站台層級檔案變動', rows));
+        changeList.append(compareGroupEl('站台檔案與收錄設定變動', rows));
     }
     if (diff.bots.added.length > 0 || diff.bots.removed.length > 0) {
         const rows = [
@@ -1256,8 +1289,8 @@ function docCompareSection(doc, diff) {
             flag.from ? '存在' : '不存在',
             flag.to ? '存在' : '不存在',
         ]);
-        section.append(docEl(doc, 'h3', 'doc-group-title', '站台層級檔案變動'));
-        section.append(docTable(doc, ['檔案', '上次', '本次'], rows));
+        section.append(docEl(doc, 'h3', 'doc-group-title', '站台檔案與收錄設定變動'));
+        section.append(docTable(doc, ['項目', '上次', '本次'], rows));
     }
 
     if (diff.bots.added.length > 0 || diff.bots.removed.length > 0) {
@@ -1378,6 +1411,11 @@ function buildReportHtml(data, previous, diff, generatedAt) {
                 `${desc}下方三大分類分數描述的是這張錯誤頁面本身的內容品質,不代表你原本想檢測的頁面。`,
             ),
         );
+    }
+
+    if (data.indexability?.noindex) {
+        const { title, desc } = noindexCopy(data.indexability);
+        main.append(docAlertSection(doc, title, desc));
     }
 
     if (data.crawlerAccess.gateTriggered) {

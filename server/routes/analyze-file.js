@@ -6,6 +6,7 @@ const cheerio = require('cheerio');
 const { analyzeStructuredData } = require('../lib/analyzers/structured-data');
 const { analyzeSemanticHtml } = require('../lib/analyzers/semantic-html');
 const { analyzeContentTrust } = require('../lib/analyzers/content-trust');
+const { analyzeIndexability } = require('../lib/analyzers/indexability');
 const { buildScoreSummary } = require('../lib/scoring');
 const { decodeHtmlBuffer } = require('../lib/charset');
 
@@ -51,6 +52,7 @@ router.post('/analyze-file', readFileBody, (req, res, next) => {
 
     res.json({
       source: 'file',
+      indexability: analyzeIndexability($),
       overallScore: scoreSummary.overallScore,
       categories: scoreSummary.categories,
     });
