@@ -26,10 +26,14 @@ if (TRUST_PROXY_HOPS > 0) {
   app.set('trust proxy', TRUST_PROXY_HOPS);
 }
 
-// 本機 HTML 檔案掃描的請求體遠大於一般 JSON API,單獨給這條路徑較大的上限(對齊
-// lib/fetch-page.js 抓網頁時的 MAX_HTML_BYTES,5MB)。body-parser 對同一個 request
-// 只會實際解析一次,所以下面全域的 10kb 限制不會再對這條路徑套用第二次。
-app.use('/api/analyze-file', express.json({ limit: '5mb' }));
+// 速率限制必須排在任何 body 解析之前,否則超過額度的請求仍會先被讀取並解析。
+// 只保護 /api,不保護靜態檔案 —— 開一次頁面就會抓走 HTML、CSS、JS 好幾個檔案,
+// 把它們算進同一份額度會讓正常使用者一進站就被擋。
+// 只建立一個實例,/api/analyze 與 /api/analyze-file 共用同一份額度;
+// 分開建立會讓兩支各有 10 次/分鐘,等於把總額度變相翻倍。
+app.use('/api', createRateLimiter());
+
+// 本機檔案掃描的請求體是原始位元組,不走這裡,上限設定在 routes/analyze-file.js。
 app.use(express.json({ limit: '10kb' }));
 
 // Content-Security-Policy —— 這是防禦深度,不是在補一個已知的洞。
@@ -82,11 +86,7 @@ app.use((req, res, next) => {
 // package-lock.json 與 scss/ 原始碼一併開放下載。
 app.use(express.static(path.join(__dirname, '..', 'client', 'public')));
 
-// 只保護 /api,不保護靜態檔案 —— 開一次頁面就會抓走 HTML、CSS、JS 好幾個檔案,
-// 把它們算進同一份額度會讓正常使用者一進站就被擋。
-// 兩支路由共用同一個 rate limiter 實例(同一份額度),而不是各自呼叫 createRateLimiter():
-// 分開建立會讓 /api/analyze 與 /api/analyze-file 各有 10 次/分鐘,等於把總額度變相翻倍。
-app.use('/api', createRateLimiter(), analyzeRouter, analyzeFileRouter);
+app.use('/api', analyzeRouter, analyzeFileRouter);
 
 // 統一錯誤處理:分析過程中任何未預期的例外都回傳 500 而不是讓 process 掛掉。
 //
@@ -109,9 +109,18 @@ app.use((err, req, res, next) => {
     console.warn(`[${req.method} ${req.originalUrl}] ${status}: ${err.message}`);
   }
 
-  res.status(status).json({ error: status >= 500 ? '伺服器內部錯誤' : '請求格式錯誤' });
+  let message = '請求格式錯誤';
+  if (status >= 500) message = '伺服器內部錯誤';
+  else if (status === 413) message = req.path === '/api/analyze-file' ? '檔案過大,上限為 5MB' : '請求內容過大';
+
+  res.status(status).json({ error: message });
 });
 
-app.listen(PORT, () => {
-  console.log(`AEO/GEO 檢測工具已啟動: http://localhost:${PORT}`);
-});
+// 直接執行時才開始監聽;被測試 require 時只匯出 app。
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`AEO/GEO 檢測工具已啟動: http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

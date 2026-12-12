@@ -7,6 +7,7 @@ const { analyzeStructuredData } = require('../lib/analyzers/structured-data');
 const { analyzeSemanticHtml } = require('../lib/analyzers/semantic-html');
 const { analyzeContentTrust } = require('../lib/analyzers/content-trust');
 const { buildScoreSummary } = require('../lib/scoring');
+const { decodeHtmlBuffer } = require('../lib/charset');
 
 const router = express.Router();
 
@@ -14,13 +15,14 @@ const router = express.Router();
 // 所以在這裡重新宣告一份,而不是改動該檔案的 exports。
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
 
-router.post('/analyze-file', (req, res, next) => {
-  const html = typeof req.body?.html === 'string' ? req.body.html : '';
+// 直接收檔案原始位元組:編碼判斷與網址掃描共用 decodeHtmlBuffer(Big5 才不會亂碼),
+// 大小上限也就等於檔案大小,不會因為 JSON 跳脫字元而膨脹。
+const readFileBody = express.raw({ type: 'application/octet-stream', limit: MAX_HTML_BYTES });
+
+router.post('/analyze-file', readFileBody, (req, res, next) => {
+  const html = Buffer.isBuffer(req.body) ? decodeHtmlBuffer(req.body, null).html : '';
   if (!html.trim()) {
     return res.status(400).json({ error: '請提供要分析的 HTML 內容' });
-  }
-  if (Buffer.byteLength(html, 'utf8') > MAX_HTML_BYTES) {
-    return res.status(400).json({ error: '檔案過大,上限為 5MB' });
   }
 
   // 本機掃描不做任何外部連線(不抓 robots.txt、llms.txt),所以省略 analyzeCrawlerAccess,

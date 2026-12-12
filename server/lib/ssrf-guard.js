@@ -36,16 +36,30 @@ function isBlockedIpv4(ip) {
   });
 }
 
+// IPv6 一律用 net.BlockList 做網段比對,不用字串前綴:同一個位址有多種寫法,
+// 前綴比對也表達不了 fe80::/10 這種不落在字元邊界上的網段。
+const BLOCKED_IPV6 = new net.BlockList();
+for (const [base, bits] of [
+  ['::', 96], // 涵蓋 ::(連到它等於連到本機)、::1 與已淘汰的 IPv4 相容位址
+  ['fc00::', 7], // unique local
+  ['fe80::', 10], // link-local
+  ['fec0::', 10], // 已淘汰的 site-local
+  ['ff00::', 8], // multicast
+  ['64:ff9b:1::', 48], // 區域內使用的 NAT64
+  ['2002::', 16], // 已淘汰的 6to4,位址內可以包任意 IPv4
+]) {
+  BLOCKED_IPV6.addSubnet(base, bits, 'ipv6');
+}
+for (const { base, bits } of BLOCKED_IPV4_RANGES) {
+  // IPv4 網段規則會一併比對 ::ffff: 開頭的 IPv4 對映位址
+  BLOCKED_IPV6.addSubnet(base, bits, 'ipv4');
+  // NAT64 只擋「裡面包的是內網 IPv4」的位址,整段封鎖會讓 NAT64 網路上的公開網站都連不到
+  BLOCKED_IPV6.addSubnet(`64:ff9b::${base}`, 96 + bits, 'ipv6');
+}
+
 function isBlockedIpv6(ip) {
-  const lower = ip.toLowerCase();
-  if (lower === '::1') return true; // loopback
-  if (lower.startsWith('fe80:')) return true; // link-local
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // unique local
-  if (lower.startsWith('::ffff:')) {
-    const mapped = lower.slice('::ffff:'.length);
-    if (net.isIPv4(mapped)) return isBlockedIpv4(mapped);
-  }
-  return false;
+  // 先拿掉 zone id(fe80::1%en0),它不屬於位址本身
+  return BLOCKED_IPV6.check(ip.split('%')[0], 'ipv6');
 }
 
 function isBlockedIp(ip) {

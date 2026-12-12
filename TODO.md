@@ -732,6 +732,22 @@ SSRF 掃描器與流量放大器。原本排在這一節的三項——DNS rebin
 
 ## 已完成
 
+2026-12-12，資安、速度、正確性檢查後的修正（分支 `fix/security-and-correctness`）：
+
+- **套件漏洞**（`server/package-lock.json`）：在 `package.json` 既有版本範圍內更新，
+  `npm audit` 從 1 嚴重、2 高、5 中降為 4 中。剩下 4 個都在 `cheerio` 的相依鏈
+  （`css-what`），`npm audit` 提供的修法是降到 0.22，屬破壞性變更，不做。
+- **速率限制排在 body 解析之前**（`server/index.js`）：超額請求不再被讀取與解析。
+  `index.js` 改為直接執行才 `listen`，測試可以載入真正的中介層順序。
+- **本機檔案上傳改送原始位元組**（`main.js`、`analyze-file.js`、`charset.js`）：
+  取代同檔 2026-08-25 的 `{ html }` JSON 送法。修掉接近 5MB 的檔案被回 413、
+  Big5 檔案亂碼兩件事；`decodeHtmlBuffer` 同時補上 BOM 判斷（網址掃描也適用）。
+- **SSRF 的 IPv6 判定改用 `net.BlockList`**（`ssrf-guard.js`）：原本放行 `::`、
+  `fe90::/10` 之後的 link-local、multicast、NAT64 與 6to4。只驗證了判定函式，
+  沒有用真實 DNS 紀錄做端對端測試。
+- **大型頁面分析卡住伺服器**（`semantic-html.js`）：cheerio 的 `.find()` 在子節點很多時
+  是平方時間，2.4MB 頁面的語意分析要 14 秒，改為走訪一次節點樹後為 0.18 秒。
+
 2026-08-10，首頁補上 JSON-LD、canonical 與 Open Graph（完成時列為待辦第 2 項）已完成並實測驗證：
 
 - **正式網址是實測確認的，不是照服務名推的**：`curl` 打
