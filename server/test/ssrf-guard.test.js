@@ -185,3 +185,30 @@ test('isBlockedIp：無法辨識的格式一律視為不安全', () => {
   assert.equal(isBlockedIp('127.0.0.1:8080'), true, '帶埠號的字串不是合法 IP');
   assert.equal(isBlockedIp('0x7f.0.0.1'), true, '十六進位寫法不是合法 IP');
 });
+
+test('isBlockedIp：IPv6 的保留與內網範圍', () => {
+  for (const ip of [
+    '::', // 連到它等於連到本機
+    '::1',
+    'fe80::1',
+    'fe90::1', // fe80::/10 不只 fe80 開頭
+    'febf::1',
+    'fe80::1%en0',
+    'fec0::1',
+    'fd00::1',
+    'ff02::1',
+    '::ffff:7f00:1', // IPv4 對映位址的十六進位寫法
+    '::ffff:192.168.0.1',
+    '64:ff9b::a9fe:a9fe', // NAT64 包著 169.254.169.254
+    '64:ff9b:1::1',
+    '2002:7f00:1::', // 6to4
+  ]) {
+    assert.equal(isBlockedIp(ip), true, ip);
+  }
+});
+
+test('isBlockedIp：公開的 IPv6 與轉換位址維持放行', () => {
+  for (const ip of ['2606:4700:4700::1111', '2001:4860:4860::8888', '::ffff:8.8.8.8', '64:ff9b::808:808']) {
+    assert.equal(isBlockedIp(ip), false, ip);
+  }
+});
