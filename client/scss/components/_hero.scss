@@ -162,6 +162,8 @@
     min-width: 0;
     height: 52px;
     padding-inline: $spacing-4;
+    // iOS Safari 的檔案欄位內容會貼齊上緣,用上下留白讓它落在中間
+    padding-block: $spacing-3;
     background: $color-surface;
     border: 1px solid $color-border;
     border-radius: $radius-input;

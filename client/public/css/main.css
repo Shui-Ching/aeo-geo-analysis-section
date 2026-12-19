@@ -428,6 +428,7 @@ h3 {
   min-width: 0;
   height: 52px;
   padding-inline: 16px;
+  padding-block: 12px;
   background: #ffffff;
   border: 1px solid #dde3ec;
   border-radius: 8px;
