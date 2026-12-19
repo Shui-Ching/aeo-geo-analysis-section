@@ -341,6 +341,11 @@ h3 {
   border-radius: 8px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
+@media (max-width: 575.98px) {
+  .scan-form-field {
+    flex: none;
+  }
+}
 .scan-form-field:focus-within {
   border-color: #0a7d8c;
   animation: radar-pulse 1.6s ease-out infinite;
@@ -427,6 +432,11 @@ h3 {
   border: 1px solid #dde3ec;
   border-radius: 8px;
   font-size: 0.875rem;
+}
+@media (max-width: 575.98px) {
+  .scan-file-input {
+    flex: none;
+  }
 }
 
 .scan-status {
